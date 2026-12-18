@@ -405,6 +405,8 @@ struct CONFIG_INPUT {
 	int buttonMap[40][16]{};
 	AXISTYPE axisType[40][16]{};
 	int sys_inputinterval{};
+	int loopingThreshold = 1;
+	int loopingRelease = 200;
 	int midi_control[40]{};
 };
 
@@ -908,6 +910,7 @@ struct inputStructure {
 	std::array<axis, 4> inputAxis{};
 	unsigned char inputAxisState[4][6][2][3]{}; // 4 joypads * 6 axes * 2 directions * 3 types = 144 bytes
 	double inputAxisLoopingDecay[4][6][2]{};
+	int inputAxisLoopingTravel[4][6][2]{};
 	int inputAxisDelta[4][6]{};
 	double inputAxisDeadzoneAll = 0.;
 	bool inputAxisFirstPoll = true;

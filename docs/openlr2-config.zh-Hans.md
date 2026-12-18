@@ -121,6 +121,24 @@ G-ATTACK 不会被更换。
 
 留空则继续使用原来的 LR2 排名显示。名称对不上文件夹时，那个排名不会显示。
 
+## input
+
+这些选项只对轴类型设为 `LOOPING` 的按键有效，例如模拟转盘。
+
+### loopingthreshold
+
+轴朝同一方向转动多少才算一次输入。转一整圈约为 2000。如果转盘一圈有 256 级，一级约为 8。
+
+数字越大，越能忽略小幅移动，但搓盘的反应会变慢。按住期间，反向转动这么多距离就会切换到另一个方向。
+
+默认值是 1，只要有移动就算输入。小于 1 的数字会换成 1。
+
+### loopingrelease
+
+轴停止转动后，输入保持多久才松开，单位是毫秒。
+
+默认值是 200。小于 1 的数字会换成 200。
+
 ## 示例
 
 ```xml
@@ -144,5 +162,9 @@ G-ATTACK 不会被更换。
 	<network>
 		<display_ir></display_ir>
 	</network>
+	<input>
+		<loopingthreshold>1</loopingthreshold>
+		<loopingrelease>200</loopingrelease>
+	</input>
 </config>
 ```

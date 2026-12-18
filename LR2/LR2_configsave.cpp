@@ -610,6 +610,11 @@ int WriteOpenLr2ConfigXml(game *g, const char *filename){
 	fputs("<?xml version=\"1.0\" encoding=\"shift_jis\"?>\n", pFile);
 	fputs("<config>\n", pFile);
 
+	fputs("\t<input>\n", pFile);
+	WriteXML_Tab2Int(pFile, "loopingrelease", (g->config).input.loopingRelease);
+	WriteXML_Tab2Int(pFile, "loopingthreshold", (g->config).input.loopingThreshold);
+	fputs("\t</input>\n", pFile);
+
 	fputs("\t<network>\n", pFile);
 	WriteXML_Tab2Str(pFile, "display_ir", (g->config).network.displayIr);
 	fputs("\t</network>\n", pFile);
@@ -1197,6 +1202,11 @@ int ReadOpenLr2Config(game* g, const char* filepath) {
 		delete(hXml);
 		return 0;
 	}
+
+	ReadXml_Int("config", "input", "loopingrelease", 200, &g->config.input.loopingRelease, hXml);
+	if (g->config.input.loopingRelease <= 0) g->config.input.loopingRelease = 200;
+	ReadXml_Int("config", "input", "loopingthreshold", 1, &g->config.input.loopingThreshold, hXml);
+	if (g->config.input.loopingThreshold <= 0) g->config.input.loopingThreshold = 1;
 
 	ReadXml_Str("config", "network", "display_ir", "", &g->config.network.displayIr, hXml);
 

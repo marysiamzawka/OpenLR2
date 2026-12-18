@@ -121,6 +121,24 @@ Name of the internet ranking you want to see in the song list and on the result 
 
 Leave it empty to keep the normal LR2 ranking display. If the name does not match a folder, that ranking is not shown.
 
+## input
+
+These options apply only to buttons bound to an axis with the `LOOPING` axis type, such as an analog turntable.
+
+### loopingthreshold
+
+How far the axis must turn in one direction before it counts as a press. A full turn is about 2000. On a turntable with 256 steps per turn, one step is about 8.
+
+A higher number ignores more small movements, but a scratch registers later. While a direction is held, turning back by this distance switches to the other direction.
+
+The default is 1, so any movement counts. A number less than 1 is replaced with 1.
+
+### loopingrelease
+
+How long a press is held after the axis stops turning, in milliseconds.
+
+The default is 200. A number less than 1 is replaced with 200.
+
 ## Example
 
 ```xml
@@ -144,5 +162,9 @@ Leave it empty to keep the normal LR2 ranking display. If the name does not matc
 	<network>
 		<display_ir></display_ir>
 	</network>
+	<input>
+		<loopingthreshold>1</loopingthreshold>
+		<loopingrelease>200</loopingrelease>
+	</input>
 </config>
 ```

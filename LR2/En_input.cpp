@@ -79,6 +79,7 @@ int InitInputStructure2(inputStructure *is){ // Called on scene end
 	is->inputAxis = {};
 	memset(is->inputAxisState, 0, sizeof(is->inputAxisState));
 	memset(is->inputAxisLoopingDecay, 0, sizeof(is->inputAxisLoopingDecay));
+	memset(is->inputAxisLoopingTravel, 0, sizeof(is->inputAxisLoopingTravel));
 	is->inputAxisFirstPoll = true;
 	SetJoypadDefaultDeadZoneAll(0.); // should be 0 to detect full range of looping axis. Can't set per-axis.
 	return 1;
@@ -195,7 +196,7 @@ int CloseMIDI(void){
 	return 1;
 }
 
-static void ProcessInput(inputStructure* is, int interval) {
+static void ProcessInput(inputStructure* is, int interval, int loopingThreshold, int loopingRelease) {
 
 	int mouseX, mouseY;
 	uint new_joyInput[256];
@@ -323,6 +324,38 @@ static void ProcessInput(inputStructure* is, int interval) {
 			};
 			int val = get_val(axis, axisIdx);
 			int valPrev = is->inputAxisFirstPoll ? val : get_val(axisPrev, axisIdx); // avoids first poll since reset making an input that wasn't actually made.
+			int delta = val - valPrev;
+			if (delta > 1000) delta -= 2001;
+			else if (delta < -1000) delta += 2001;
+			std::array<bool, 2> isLoopingHeld{};
+			{
+				auto& travel = is->inputAxisLoopingTravel[padIdx][axisIdx];
+				auto& decay = is->inputAxisLoopingDecay[padIdx][axisIdx];
+				for (int dirIdx = 0; dirIdx < 2; dirIdx++) {
+					auto state = is->inputAxisState[padIdx][axisIdx][dirIdx][AXISTYPE_LOOPING];
+					isLoopingHeld[dirIdx] = state == 1 || state == 2;
+				}
+				if (delta != 0) {
+					int dirIdx = delta > 0 ? 1 : 0;
+					int oppositeIdx = dirIdx ? 0 : 1;
+					int distance = std::abs(delta);
+					if (!isLoopingHeld[dirIdx] || distance > travel[oppositeIdx])
+						decay[dirIdx] = GetTimeWrap(); // decay is needed because at high polling rate the encoder is unlikely to update every poll to lack of resolution, unless spun ridiculously fast. This way the continuous motion can be detected.
+					travel[dirIdx] += distance;
+					travel[oppositeIdx] = std::max(travel[oppositeIdx] - distance, 0);
+					if (!isLoopingHeld[dirIdx] && travel[dirIdx] >= loopingThreshold) {
+						isLoopingHeld[dirIdx] = true;
+						isLoopingHeld[oppositeIdx] = false;
+						travel[oppositeIdx] = 0;
+					}
+				}
+				for (int dirIdx = 0; dirIdx < 2; dirIdx++) {
+					if (GetTimeWrap() - decay[dirIdx] > loopingRelease) {
+						isLoopingHeld[dirIdx] = false;
+						travel[dirIdx] = 0;
+					}
+				}
+			}
 			for (int dirIdx = 0; dirIdx < 2; dirIdx++) {
 				bool anyTypePressed = false;
 				auto advance_state = [](unsigned char& state, bool isPressed) {
@@ -350,26 +383,10 @@ static void ProcessInput(inputStructure* is, int interval) {
 					if (state == 1) anyTypePressed = true;
 				}
 				{
-					int delta = val - valPrev;
-					if (delta > 1000 || delta < -1000) {
-						delta = val + valPrev;
-						valPrev > val ? delta += 1 : delta -= 1;
-					}
 					auto& deltaAccum = is->inputAxisDelta[padIdx][axisIdx];
 					deltaAccum += delta;
-					if (!dirIdx) delta = -delta;
 					auto& state = is->inputAxisState[padIdx][axisIdx][dirIdx][AXISTYPE_LOOPING];
-					auto& stateOpposite = is->inputAxisState[padIdx][axisIdx][dirIdx ? 0 : 1][AXISTYPE_LOOPING];
-					auto& decay = is->inputAxisLoopingDecay[padIdx][axisIdx][dirIdx];
-					if (delta > 0) {
-						decay = GetTimeWrap(); // decay is needed because at high polling rate the encoder is unlikely to update every poll to lack of resolution, unless spun ridiculously fast. This way the continuous motion can be detected.
-						advance_state(state, true);
-						advance_state(stateOpposite, false);
-					}
-					else {
-						if (state == 1) state = 2;
-						if (GetTimeWrap() - decay > 200.) advance_state(state, false);
-					}
+					advance_state(state, isLoopingHeld[dirIdx]);
 					if (state == 1) anyTypePressed = true;
 				}
 				if (anyTypePressed) is->joypad_presscount++;
@@ -455,7 +472,7 @@ int WaitInput(inputStructure *is){
 	std::ranges::fill_n(is->inputID, 0x600, 0);
 	while (FindPressedKey(is) == 0 && is->mouse_buttonL != 1 && is->mouse_buttonR != 1) {
 		WaitTimer(40);
-		ProcessInput(is, 0);
+		ProcessInput(is, 0, 1, 200);
 		if (ProcessMessage() != 0) {
 			return -1;
 		}
@@ -465,7 +482,7 @@ int WaitInput(inputStructure *is){
 
 int InputToButton(inputStructure *is, CONFIG_INPUT *cfg_input, int player, int isReplay) {
 
-	ProcessInput(is, cfg_input->sys_inputinterval);
+	ProcessInput(is, cfg_input->sys_inputinterval, cfg_input->loopingThreshold, cfg_input->loopingRelease);
 	if (midi.controller_n > 0) {
 		is->midi_n = midi.controller_n;
 		is->midi_v = midi.controller_v;
@@ -508,8 +525,9 @@ int InputToButton(inputStructure *is, CONFIG_INPUT *cfg_input, int player, int i
 					auto axisState = is->inputAxisState[padIdx][axisIdx][dirIdx][AXISTYPE_LOOPING];
 					if (axisState == 0 || axisState == 3) continue;
 					auto axisDelta = loopingDeltaStep[padIdx][axisIdx];
-					if (dir) delta += std::abs(axisDelta);
-					else delta -= std::abs(axisDelta);
+					if (!dirIdx) axisDelta = -axisDelta;
+					if (dir) delta += axisDelta;
+					else delta -= axisDelta;
 				}
 			}
 		};
@@ -646,6 +664,7 @@ int InitInputStructure(inputStructure *is){ // called on scene begin
 	is->inputAxis = {};
 	memset(is->inputAxisState, 0, sizeof(is->inputAxisState));
 	memset(is->inputAxisLoopingDecay, 0, sizeof(is->inputAxisLoopingDecay));
+	memset(is->inputAxisLoopingTravel, 0, sizeof(is->inputAxisLoopingTravel));
 	is->inputAxisFirstPoll = true;
 	is->mouse_buttonL = 0;
 	is->mouse_buttonR = 0;
